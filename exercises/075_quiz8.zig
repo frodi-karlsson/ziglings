@@ -34,6 +34,58 @@ const Path = struct {
     dist: u8,
 };
 
+const std = @import("std");
+
+const path_strs = [_][]const u8{
+    "a:(a->b=2)",
+    "b:(b->a=2,b->d=1)",
+    "c:(c->d=3,c->e=2)",
+    "d:(d->b=1,d->c=3,d->f=7)",
+    "e:(e->c=2,e->f=1)",
+    "f:(f->d=7)",
+};
+
+fn get_path_edge_count(comptime path_str: []const u8) u8 {
+    comptime var inner_count = 1;
+    inline for (path_str) |path_char| {
+        if (path_char == ',') {
+            inner_count += 1;
+        }
+    }
+    return inner_count;
+}
+
+fn parsePaths(comptime name: u8) [get_path_edge_count(path_strs[name - 'a'])]Path {
+    const path_edge_count = comptime get_path_edge_count(path_strs[name - 'a']);
+    comptime var generated_paths: [path_edge_count]Path = .{undefined} ** path_edge_count;
+    inline for (path_strs) |path_str| {
+        if (path_str[0] != name) continue;
+
+        const path_len = path_str.len;
+        const list = path_str[3 .. path_len - 1];
+
+        comptime var edges: [path_edge_count][6]u8 = .{[1]u8{undefined} ** 6} ** path_edge_count;
+        comptime var edges_index = 0;
+        inline for (list, 0..) |char, index| {
+            if (char == ',') {
+                edges_index += 1;
+            } else {
+                edges[edges_index][index - edges_index * 7] = char;
+            }
+        }
+
+        inline for (edges, 0..) |edge, index| {
+            generated_paths[index] = Path{
+                .from = &@field(@This(), &[_]u8{edge[0]}),
+                .to = &@field(@This(), &[_]u8{edge[3]}),
+                .dist = edge[5] - '0',
+            };
+        }
+    }
+
+    return generated_paths;
+}
+
 // Okay, so as you may recall, we had to create each Path struct
 // by hand and each one took 5 lines of code to define:
 //
@@ -49,17 +101,21 @@ const Path = struct {
 //
 // Please fill in the body of this function!
 fn makePath(from: *Place, to: *Place, dist: u8) Path {
-
+    return Path{
+        .from = from,
+        .to = to,
+        .dist = dist,
+    };
 }
 
 // Using our new function, these path definitions take up considerably less
 // space in our program now!
-const a_paths = [_]Path{makePath(&a, &b, 2)};
-const b_paths = [_]Path{ makePath(&b, &a, 2), makePath(&b, &d, 1) };
-const c_paths = [_]Path{ makePath(&c, &d, 3), makePath(&c, &e, 2) };
-const d_paths = [_]Path{ makePath(&d, &b, 1), makePath(&d, &c, 3), makePath(&d, &f, 7) };
-const e_paths = [_]Path{ makePath(&e, &c, 2), makePath(&e, &f, 1) };
-const f_paths = [_]Path{makePath(&f, &d, 7)};
+// const a_paths = [_]Path{makePath(&a, &b, 2)};
+// const b_paths = [_]Path{ makePath(&b, &a, 2), makePath(&b, &d, 1) };
+// const c_paths = [_]Path{ makePath(&c, &d, 3), makePath(&c, &e, 2) };
+// const d_paths = [_]Path{ makePath(&d, &b, 1), makePath(&d, &c, 3), makePath(&d, &f, 7) };
+// const e_paths = [_]Path{ makePath(&e, &c, 2), makePath(&e, &f, 1) };
+// const f_paths = [_]Path{makePath(&f, &d, 7)};
 //
 // But is it more readable? That could be argued either way.
 //
@@ -167,7 +223,7 @@ pub fn main() void {
     //
     const letters = [_][]const u8{ "a", "b", "c", "d", "e", "f" };
     inline for (letters) |letter| {
-        @field(@This(), letter).paths = @field(@This(), letter ++ "_paths")[0..];
+        @field(@This(), letter).paths = &parsePaths(letter[0]);
     }
 
     var notebook = HermitsNotebook{};
